@@ -1,0 +1,10 @@
+modo,tarefa,prioridade,jobs,perdas,resposta_max_ms,rta_teorico_ms
+rm,T1_sensor,30,500,0,5.575,5
+rm,T2_controle,20,250,0,15.285,15
+rm,T3_registro,10,100,0,70.293,70
+invertido,T1_sensor,10,500,250,55.293,55
+invertido,T2_controle,20,250,50,40.289,40
+invertido,T3_registro,30,100,0,30.285,30
+sobrecarga,T1_sensor,30,500,0,7.429,5
+sobrecarga,T2_controle,20,250,0,33.022,30
+sobrecarga,T3_registro,10,100,100,1798.112,120
