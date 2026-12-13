@@ -111,7 +111,7 @@ static void *corpo_tarefa(void *arg)
     int j = 0;
 
     while (j < MAX_JOBS) {
-        double liberacao = ts_para_ms(&proxima) - ts_para_ms(&t0);
+        double liberacao = (double)j * t->periodo_ms;   /* k-ésima liberação: k * P */
         if (liberacao >= duracao_ms)
             break;
 

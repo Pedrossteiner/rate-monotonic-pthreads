@@ -1,104 +1,106 @@
-# Trabalho Prático: Rate Monotonic com pthreads no Linux
+# Rate Monotonic com pthreads no Linux
 
-**Disciplina:** DAS410111 - Concorrência e Tempo Real (UFSC) - prof. Carlos Montez
-**Aluno:** Pedro Santana Steiner
-**Entrega:** Moodle, até segunda 14/12/2026, 08:00 (arquivos, até 5 anexos de 50 MB)
+Implementação em C de um sistema de tempo real com três tarefas periódicas escalonadas pela política **Rate Monotonic** (prioridade fixa, `SCHED_FIFO`). O projeto compara a análise teórica de escalonabilidade com tempos de resposta medidos num notebook real.
 
-## O que o trabalho faz
+**Resultado principal:** a análise de tempo de resposta (RTA) previu o pior caso de cada tarefa com erro de no máximo **0,6 ms** e acertou, nos três experimentos, quais tarefas cumprem e quais perdem o deadline.
 
-Um sistema simulado de aquisição e controle com três tarefas periódicas. Cada tarefa
-roda em uma thread POSIX com prioridade fixa (`SCHED_FIFO`). Todas ficam presas no
-mesmo núcleo do processador, para que disputem a CPU.
+![Teoria × prática](docs/teoria_vs_pratica.png)
 
-| Tarefa | Simula | Período (P) | Execução (C) | U = C/P |
-|---|---|---|---|---|
-| T1_sensor | leitura de sensor | 20 ms | 5 ms | 0,25 |
-| T2_controle | cálculo da ação de controle | 40 ms | 10 ms | 0,25 |
-| T3_registro | gravação dos dados (logger) | 100 ms | 30 ms | 0,30 |
+> Trabalho prático da disciplina **DAS410111 – Concorrência e Tempo Real** (UFSC, 2026/2), prof. Carlos Montez.
+> Autor: **Pedro Santana Steiner**.
 
-Utilização total: **U = 0,80**. Isso fica acima do limite de Liu & Layland para 3 tarefas
-(0,780), então o teste de utilização é **inconclusivo**. A análise de tempo de resposta
-(RTA) prova que o conjunto **é escalonável** com RM: R1 = 5, R2 = 15 e R3 = 70 ms,
-todos dentro dos deadlines.
+---
 
-### Experimentos
+## O sistema simulado
 
-| Modo | Prioridades | O que mostra |
+Um pequeno sistema de aquisição e controle. As três tarefas rodam em threads presas a **um único núcleo**, disputando o processador:
+
+| Tarefa | Simula | Período P | Execução C | U = C/P | Prioridade (RM) |
+|---|---|---|---|---|---|
+| T1 · Sensor | leitura de sensor | 20 ms | 5 ms | 0,25 | 30 (alta) |
+| T2 · Controle | cálculo da ação de controle | 40 ms | 10 ms | 0,25 | 20 |
+| T3 · Registro | gravação dos dados | 100 ms | 30 ms | 0,30 | 10 (baixa) |
+
+**Utilização total: 0,80.** Esse valor fica acima do limite de Liu & Layland para 3 tarefas (≈ 0,780), então o teste de utilização é **inconclusivo**. A análise de tempo de resposta (RTA) prova que o conjunto **é escalonável**:
+
+```
+R_i = C_i + Σ_{j ∈ hp(i)} ⌈R_i / P_j⌉ · C_j
+
+T3:  45 → 65 → 70 → 70  ✓  (R3 = 70 ms < D3 = 100 ms)
+```
+
+### Escala teórica no hiperperíodo (200 ms)
+
+![Gantt Rate Monotonic](figuras/gantt_rm.png)
+
+---
+
+## Experimentos
+
+Execução de 10 s por experimento num Dell Vostro 3520 (i7-1255U) com Ubuntu 26.04:
+
+![Saída do terminal](docs/terminal.png)
+
+| Experimento | O que muda | Resultado |
 |---|---|---|
-| `rm` | T1 > T2 > T3 (Rate Monotonic) | Nenhuma perda de deadline, como a RTA previu |
-| `invertido` | T3 > T2 > T1 | A política importa: o sensor perde ~50% dos deadlines (RTA prevê R1 = 55 ms > 20 ms) |
-| `sobrecarga` | RM, com C2 = 20 ms (U = 1,05) | Com sobrecarga, o RM sacrifica a tarefa **menos** prioritária (T3 perde 100%) |
+| **1 · RM** | prioridades Rate Monotonic | **0 perdas**. Registro: 70,29 ms medido × 70 ms teórico |
+| **2 · Invertido** | registro com a maior prioridade | sensor perde **50%** dos deadlines (55,29 ms medido × 55 ms teórico) |
+| **3 · Sobrecarga** | controle com C = 20 ms (U = 1,05) | só o registro perde (**100%**); sensor e controle: 0 perdas |
 
-## Passo a passo no Ubuntu
+### Tempos de resposta medidos
 
-1. Instale as ferramentas (uma vez só):
-   ```bash
-   sudo apt update
-   sudo apt install -y build-essential python3-matplotlib
-   ```
-2. Descompacte o trabalho e entre na pasta:
-   ```bash
-   cd ~/Downloads
-   unzip trabalho_rm.zip
-   cd trabalho_rm
-   ```
-3. Compile:
-   ```bash
-   make
-   ```
-4. Rode os três experimentos (10 s cada; pede a senha do sudo):
-   ```bash
-   make experimentos
-   ```
-   Para outra duração: `make experimentos DUR=20`.
-   Para um modo só: `sudo ./rt_tasks rm 10 resultados/rm.csv`.
-5. Gere a análise teórica e os gráficos:
-   ```bash
-   make analise
-   ```
-   As figuras ficam em `figuras/`:
-   - `gantt_*.png`: escala teórica no primeiro hiperperíodo (200 ms)
-   - `respostas_*.png`: tempos de resposta medidos × deadline × RTA teórico
+Cada ponto é um job. A linha vermelha tracejada é o deadline e a preta pontilhada é o valor da RTA.
 
-**Dica:** feche o navegador e outros programas pesados antes de rodar, para ter menos ruído
-nas medições.
+**Rate Monotonic:** nenhuma perda.
+![Respostas RM](figuras/respostas_rm.png)
 
-## Como o código funciona (`rt_tasks.c`)
+**Prioridades invertidas:** mesma carga, o sensor perde metade dos prazos.
+![Respostas invertido](figuras/respostas_invertido.png)
 
-- **`sched_setaffinity`** prende o processo no núcleo 0. Com vários núcleos as threads
-  rodariam em paralelo e o escalonamento não apareceria.
-- **`mlockall`** trava a memória na RAM, evitando atrasos por falta de página.
-- **`pthread_attr_setschedpolicy(SCHED_FIFO)`** e **`setschedparam`** dão a cada thread
-  uma prioridade fixa de tempo real. Maior número = mais prioritária.
-- **`clock_nanosleep(..., TIMER_ABSTIME, ...)`** faz a tarefa dormir até o instante
-  **absoluto** da próxima liberação. Tempo absoluto evita que os atrasos se acumulem
-  (deriva).
-- **`trabalho_cpu()`** gasta exatamente C ms de CPU **da própria thread**
-  (`CLOCK_THREAD_CPUTIME_ID`). Se a thread for interrompida, esse relógio para, igual ao
-  modelo teórico.
-- Todas as tarefas são liberadas juntas no instante t0 (**instante crítico**), que é o
-  pior caso analisado pela RTA.
-- Para cada job, o programa grava a liberação, o início, o fim, o tempo de resposta e se
-  perdeu o deadline. Tudo vai para um CSV.
+**Sobrecarga:** o RM sacrifica a tarefa menos prioritária.
+![Respostas sobrecarga](figuras/respostas_sobrecarga.png)
 
-## Observações para o vídeo
+---
 
-- **Pequenas diferenças entre o medido e o teórico** (ex.: 72 ms em vez de 70 ms) vêm de
-  overheads reais: troca de contexto, interrupções do sistema e o próprio Linux não ser um
-  SO de tempo real "duro".
-- **Perdas de T1 e T2 no modo `sobrecarga`:** o Linux limita as tarefas de tempo real a 95%
-  da CPU (`/proc/sys/kernel/sched_rt_runtime_us = 950000`), para o sistema não travar.
-  Com U > 0,95 esse limite entra em ação e pausa **todas** as threads de tempo real por
-  ~50 ms a cada segundo. Isso é um ótimo ponto para discutir no vídeo. Para ver o RM
-  "puro" (só T3 perdendo), dá para desligar o limite **temporariamente** (volta ao normal
-  ao reiniciar):
-  ```bash
-  echo -1 | sudo tee /proc/sys/kernel/sched_rt_runtime_us
-  sudo ./rt_tasks sobrecarga 10 resultados/sobrecarga_sem_limite.csv
-  echo 950000 | sudo tee /proc/sys/kernel/sched_rt_runtime_us
-  ```
-  É seguro aqui porque as threads ficam presas só no núcleo 0. Os outros núcleos
-  continuam livres para o sistema.
-- **T2 no modo `invertido`:** a RTA dá exatamente R2 = 40 ms = deadline, ou seja, no
-  limite. Qualquer overhead real faz o job passar alguns microssegundos do prazo, e por
-  isso aparecem perdas na medição.
+## Como rodar
+
+Requisitos: Linux, `gcc`, `make`, Python 3 com `matplotlib`, e `sudo` (para prioridade de tempo real).
+
+```bash
+sudo apt install -y build-essential python3-matplotlib
+make                       # compila
+sudo ./rt_tasks rm 10 saida.csv   # um modo: rm | invertido | sobrecarga
+make experimentos          # roda os três modos (10 s cada) -> resultados/
+make analise               # cálculos teóricos + gráficos -> figuras/
+```
+
+## Como funciona
+
+| Técnica | Por quê |
+|---|---|
+| `SCHED_FIFO` + `pthread_attr_setschedparam` | prioridade fixa e preemptiva, o modelo da teoria |
+| `sched_setaffinity` (núcleo 0) | sem isso as threads rodariam em paralelo e não disputariam a CPU |
+| `clock_nanosleep(..., TIMER_ABSTIME)` | liberações em instantes absolutos k·P, sem deriva acumulada |
+| `CLOCK_THREAD_CPUTIME_ID` | o "trabalho" consome exatamente C ms de CPU da própria thread, mesmo com preempção |
+| `mlockall` | evita atrasos por falta de página |
+| liberação simultânea em t0 | reproduz o instante crítico, o pior caso analisado pela RTA |
+
+## Estrutura
+
+```
+rt_tasks.c      programa principal (C + pthreads)
+analise.py      Liu & Layland, RTA, Gantt teórico e gráficos
+Makefile        make | make experimentos | make analise
+resultados/     CSV com cada job (liberação, início, fim, resposta, perda)
+figuras/        gráficos gerados
+docs/           imagens do README
+```
+
+## Observações
+
+- A diferença de ~0,3 ms entre medido e teórico é overhead que o modelo ignora (troca de contexto, interrupções). O Linux padrão não é um SO de tempo real rígido; um kernel `PREEMPT_RT` reduziria essas latências.
+- O código foi desenvolvido com apoio de um assistente de IA (Claude) e revisado e testado pelo autor.
+
+## Licença
+
+[MIT](LICENSE)

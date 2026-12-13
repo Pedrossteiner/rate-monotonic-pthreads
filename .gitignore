@@ -1,0 +1,4 @@
+rt_tasks
+__pycache__/
+*.csv
+!resultados/*.csv
